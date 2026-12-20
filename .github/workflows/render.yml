@@ -1,0 +1,77 @@
+name: Render reel
+
+on:
+  workflow_dispatch:
+    inputs:
+      reel:
+        description: "Reel folder name under reels/"
+        required: true
+        type: string
+      voice:
+        description: "keep = reuse audio/vo.wav, kokoro = fresh voice take"
+        required: false
+        default: kokoro
+        type: choice
+        options: [keep, kokoro]
+
+concurrency:
+  group: render-${{ inputs.reel }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check reel exists
+        run: |
+          test -f "reels/${{ inputs.reel }}/script.json"
+          test -f "reels/${{ inputs.reel }}/web/shots.js"
+      - name: Fetch reel fonts
+        run: |
+          mkdir -p "reels/${{ inputs.reel }}/web/fonts"
+          curl -fL -o "reels/${{ inputs.reel }}/web/fonts/Poppins-Bold.ttf" https://github.com/google/fonts/raw/main/ofl/poppins/Poppins-Bold.ttf
+          curl -fL -o "reels/${{ inputs.reel }}/web/fonts/Lora-Variable.ttf" "https://github.com/google/fonts/raw/main/ofl/lora/Lora%5Bwght%5D.ttf"
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg unzip > /dev/null
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache kit
+        uses: actions/cache@v4
+        with:
+          path: |
+            kit/node_modules
+            kit/models
+            kit/.venv
+            ~/.cache/ms-playwright
+          key: kit-${{ runner.os }}-${{ hashFiles('kit/package-lock.json', 'kit/setup.sh') }}
+      - name: Set up kit
+        run: bash kit/setup.sh --voice
+      - name: Render
+        env:
+          WORKERS: "4"
+        run: bash skills/stick-figure/engine/make.sh "reels/${{ inputs.reel }}" "${{ inputs.voice }}"
+      - name: Verify output
+        run: |
+          MP4="reels/${{ inputs.reel }}/${{ inputs.reel }}.mp4"
+          test -f "$MP4"
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_type,width,height -of default=noprint_wrappers=1 "$MP4"
+      - name: Upload finished MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.reel }}
+          path: |
+            reels/${{ inputs.reel }}/${{ inputs.reel }}.mp4
+            reels/${{ inputs.reel }}/contact-sheet.jpg
+          if-no-files-found: error
+          retention-days: 7
