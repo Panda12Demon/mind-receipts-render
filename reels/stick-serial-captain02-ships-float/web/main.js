@@ -64,7 +64,8 @@ function renderFrame(f) {
   // grade: vignette + grain
   out.save(); out.setTransform(1, 0, 0, 1, 0, 0);
   const g = out.createRadialGradient(540, 900, 500, 540, 960, 1250); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(10,5,20,.32)'); out.fillStyle = g; out.fillRect(0, 0, W, H);
-  out.globalCompositeOperation = 'overlay'; out.globalAlpha = .07; const gr = grains[f % 4]; const pat = out.createPattern(gr, 'repeat'); out.fillStyle = pat; out.translate((f * 37) % 256, (f * 91) % 256); out.fillRect(-256, -256, W + 512, H + 512);
+  // f can be negative when the voice warp shifts shot 0 before t=0, so wrap the grain index
+  out.globalCompositeOperation = 'overlay'; out.globalAlpha = .07; const gr = grains[((f % 4) + 4) % 4]; const pat = out.createPattern(gr, 'repeat'); out.fillStyle = pat; out.translate((f * 37) % 256, (f * 91) % 256); out.fillRect(-256, -256, W + 512, H + 512);
   out.restore();
   drawCaption(out, tNew);
 }
